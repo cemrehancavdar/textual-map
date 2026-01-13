@@ -3,6 +3,7 @@
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import mapbox_vector_tile
@@ -11,11 +12,10 @@ from rich.segment import Segment
 from textual_map.canvas import Canvas
 from textual_map.labels import LabelBuffer
 from textual_map.style import (
-    DRAW_ORDER,
-    LABEL_LAYERS,
     LayerStyle,
     MapStyle,
-    create_default_style,
+    load_style,
+    match_filter,
 )
 from textual_map.tile import TileSource, get_visible_tiles
 from textual_map.types import LatLon, TilePosition, Viewport
@@ -42,14 +42,21 @@ class Renderer:
     5. Render labels with collision detection
     """
 
-    def __init__(self, style: MapStyle | None = None):
+    def __init__(
+        self, style: MapStyle | None = None, style_path: Path | str | None = None
+    ):
         """
         Initialize renderer.
 
         Args:
-            style: Map style (uses default if None)
+            style: Map style object (uses default if None)
+            style_path: Path to JSON style file (alternative to style object)
         """
-        self.style = style or create_default_style()
+        if style is not None:
+            self.style = style
+        else:
+            self.style = load_style(style_path)
+
         self.tile_source = TileSource()
 
         self._canvas: Canvas | None = None
@@ -139,9 +146,8 @@ class Renderer:
         self._canvas = canvas
         self._label_buffer = label_buffer
 
-        # Collect features from all tiles by layer
-        features_by_layer: dict[str, list[tuple[Any, TilePosition]]] = {}
-        labels_by_layer: dict[str, list[tuple[Any, TilePosition]]] = {}
+        # Collect features from all tiles by source layer
+        features_by_source: dict[str, list[tuple[Any, TilePosition]]] = {}
 
         # Decode all tiles in parallel using thread pool
         loop = asyncio.get_event_loop()
@@ -167,57 +173,32 @@ class Renderer:
             decoded_dict: dict[str, Any] = decoded  # type: ignore[assignment]
             for layer_name, layer_data in decoded_dict.items():
                 features = layer_data.get("features", [])
+                if layer_name not in features_by_source:
+                    features_by_source[layer_name] = []
+                for feature in features:
+                    features_by_source[layer_name].append((feature, tile))
 
-                if layer_name in LABEL_LAYERS:
-                    if layer_name not in labels_by_layer:
-                        labels_by_layer[layer_name] = []
-                    for feature in features:
-                        labels_by_layer[layer_name].append((feature, tile))
-                else:
-                    if layer_name not in features_by_layer:
-                        features_by_layer[layer_name] = []
-                    for feature in features:
-                        features_by_layer[layer_name].append((feature, tile))
-
-        # Render geometry layers in order
         current_zoom = self._viewport.zoom
 
-        for layer_name in DRAW_ORDER:
-            if layer_name not in features_by_layer:
-                continue
-
-            layer_style = self.style.get_layer_style(layer_name)
-            if layer_style is None:
-                continue
-
+        # Render style layers in order (they reference source layers)
+        for style_layer in self.style.layers:
             # Skip if outside zoom range
-            if (
-                current_zoom < layer_style.min_zoom
-                or current_zoom > layer_style.max_zoom
-            ):
+            if current_zoom < style_layer.minzoom or current_zoom > style_layer.maxzoom:
                 continue
 
-            for feature, tile in features_by_layer[layer_name]:
-                self._render_feature(feature, tile, layer_style)
-
-        # Render labels last
-        for layer_name in LABEL_LAYERS:
-            if layer_name not in labels_by_layer:
+            source_layer = style_layer.source_layer
+            if source_layer not in features_by_source:
                 continue
 
-            layer_style = self.style.get_layer_style(layer_name)
-            if layer_style is None:
-                continue
+            # Render each feature that matches the filter
+            for feature, tile in features_by_source[source_layer]:
+                if not match_filter(feature, style_layer.filter):
+                    continue
 
-            # Skip if outside zoom range
-            if (
-                current_zoom < layer_style.min_zoom
-                or current_zoom > layer_style.max_zoom
-            ):
-                continue
-
-            for feature, tile in labels_by_layer[layer_name]:
-                self._render_label(feature, tile, layer_style)
+                if style_layer.type == "symbol":
+                    self._render_label(feature, tile, style_layer)
+                else:
+                    self._render_feature(feature, tile, style_layer)
 
     def _render_feature(
         self,

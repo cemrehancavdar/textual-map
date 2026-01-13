@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "name": "default",
+  "background": 16,
+  "layers": [
+    {
+      "id": "water",
+      "source-layer": "water",
+      "type": "fill",
+      "color": 69,
+      "minzoom": 0
+    },
+    {
+      "id": "country-boundary",
+      "source-layer": "boundary",
+      "type": "line",
+      "color": 243,
+      "minzoom": 0,
+      "filter": {"admin_level": 2, "maritime": 0}
+    },
+    {
+      "id": "state-boundary",
+      "source-layer": "boundary",
+      "type": "line",
+      "color": 240,
+      "minzoom": 5,
+      "filter": {"admin_level": 4, "maritime": 0}
+    },
+    {
+      "id": "roads",
+      "source-layer": "transportation",
+      "type": "line",
+      "color": 229,
+      "minzoom": 8
+    },
+    {
+      "id": "country-label",
+      "source-layer": "place",
+      "type": "symbol",
+      "color": 231,
+      "minzoom": 2,
+      "maxzoom": 6,
+      "filter": {"class": "country"}
+    },
+    {
+      "id": "city-label",
+      "source-layer": "place",
+      "type": "symbol",
+      "color": 196,
+      "minzoom": 5,
+      "filter": {"class": ["city", "town"]}
+    },
+    {
+      "id": "water-label",
+      "source-layer": "water_name",
+      "type": "symbol",
+      "color": 69,
+      "minzoom": 2
+    }
+  ]
+}

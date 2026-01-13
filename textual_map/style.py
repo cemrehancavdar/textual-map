@@ -1,99 +1,102 @@
-"""Style: Map layer styling definitions."""
+"""Style: JSON-based map layer styling (MapLibre-compatible naming)."""
 
+import json
 from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
 
 
 @dataclass
 class LayerStyle:
     """Style configuration for a map layer."""
 
+    id: str
+    source_layer: str  # from "source-layer" in JSON
     type: str  # "fill", "line", or "symbol"
-    color: int = 7  # xterm-256 color (default white)
+    color: int = 7
     width: float = 1.0
-    min_zoom: float = 0
-    max_zoom: float = 22
+    minzoom: float = 0
+    maxzoom: float = 22
+    filter: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
 class MapStyle:
     """Complete map style configuration."""
 
+    version: int = 1
+    name: str = "default"
     background: int = 0
-    layers: dict[str, LayerStyle] = field(default_factory=dict)
-
-    def get_layer_style(self, layer_name: str) -> LayerStyle | None:
-        """Get style for a layer."""
-        return self.layers.get(layer_name)
+    layers: list[LayerStyle] = field(default_factory=list)
 
 
-# Standard xterm-256 colors
-class Colors:
-    """Standard terminal colors (xterm-256)."""
+def load_style(path: Path | str | None = None) -> MapStyle:
+    """Load style from JSON file.
 
-    BLACK = 16
-    WHITE = 231
-    BLUE = 69  # Water
-    GREEN = 71  # Land features
-    YELLOW = 229  # Roads
-    RED = 196  # Cities
-    GRAY = 243  # Boundaries
+    Args:
+        path: Path to JSON style file. If None, uses default style.
 
-
-def create_default_style() -> MapStyle:
-    """Create standard map style.
-
-    Layers rendered (back to front):
-    - water: Blue filled polygons
-    - transportation: Yellow lines (roads)
-    - boundary: Gray lines (borders)
-    - place: Red labels (cities)
-    - water_name: Blue labels (seas, lakes)
+    Returns:
+        MapStyle configuration
     """
+    if path is None:
+        path = Path(__file__).parent / "styles" / "default.json"
+    else:
+        path = Path(path)
+
+    with open(path) as f:
+        data = json.load(f)
+
+    layers = []
+    for layer_data in data.get("layers", []):
+        layers.append(
+            LayerStyle(
+                id=layer_data["id"],
+                source_layer=layer_data["source-layer"],  # MapLibre naming
+                type=layer_data["type"],
+                color=layer_data.get("color", 7),
+                width=layer_data.get("width", 1.0),
+                minzoom=layer_data.get("minzoom", 0),
+                maxzoom=layer_data.get("maxzoom", 22),
+                filter=layer_data.get("filter", {}),
+            )
+        )
+
     return MapStyle(
-        background=Colors.BLACK,
-        layers={
-            # Water bodies - blue fill
-            "water": LayerStyle(
-                type="fill",
-                color=Colors.BLUE,
-            ),
-            # Roads - yellow lines, visible from zoom 5
-            "transportation": LayerStyle(
-                type="line",
-                color=Colors.YELLOW,
-                width=1.0,
-                min_zoom=5,
-            ),
-            # Country boundaries - gray lines, visible from zoom 3
-            "boundary": LayerStyle(
-                type="line",
-                color=Colors.GRAY,
-                width=1.0,
-                min_zoom=3,
-            ),
-            # City labels - red text
-            "place": LayerStyle(
-                type="symbol",
-                color=Colors.RED,
-            ),
-            # Water labels - blue text
-            "water_name": LayerStyle(
-                type="symbol",
-                color=Colors.BLUE,
-            ),
-        },
+        version=data.get("version", 1),
+        name=data.get("name", "default"),
+        background=data.get("background", 0),
+        layers=layers,
     )
 
 
-# Layers to render (back to front order)
-DRAW_ORDER = [
-    "water",
-    "transportation",
-    "boundary",
-]
+def match_filter(feature: dict[str, Any], filter_rules: dict[str, Any]) -> bool:
+    """Check if a feature matches filter rules.
 
-# Label layers (rendered last)
-LABEL_LAYERS = [
-    "water_name",
-    "place",
-]
+    Simple filter format: {"key": value} or {"key": [val1, val2]}
+
+    Args:
+        feature: GeoJSON feature with properties
+        filter_rules: Dict of property name -> required value(s)
+
+    Returns:
+        True if feature matches all filter rules
+    """
+    if not filter_rules:
+        return True
+
+    props = feature.get("properties", {})
+
+    for key, expected in filter_rules.items():
+        actual = props.get(key)
+
+        if isinstance(expected, list):
+            # Any of the values matches
+            if actual not in expected:
+                return False
+        else:
+            # Exact match
+            if actual != expected:
+                return False
+
+    return True

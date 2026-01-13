@@ -1,6 +1,7 @@
 """CLI: Standalone terminal map viewer application."""
 
 import argparse
+from pathlib import Path
 
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -32,6 +33,7 @@ class MapApp(App):
         lat: float = 0.0,
         lon: float = 0.0,
         zoom: int = 10,
+        style_path: Path | str | None = None,
     ):
         """
         Initialize app.
@@ -40,11 +42,13 @@ class MapApp(App):
             lat: Initial latitude
             lon: Initial longitude
             zoom: Initial zoom level
+            style_path: Path to custom JSON style file
         """
         super().__init__()
         self.initial_lat = lat
         self.initial_lon = lon
         self.initial_zoom = zoom
+        self.style_path = style_path
 
     def compose(self) -> ComposeResult:
         """Compose the UI."""
@@ -52,6 +56,7 @@ class MapApp(App):
         yield MapWidget(
             center=(self.initial_lat, self.initial_lon),
             zoom=self.initial_zoom,
+            style_path=self.style_path,
             id="map",
         )
         yield Footer()
@@ -94,6 +99,13 @@ def main() -> None:
         default=10,
         help="Initial zoom level 0-18 (default: 10)",
     )
+    parser.add_argument(
+        "--style",
+        "-s",
+        type=Path,
+        default=None,
+        help="Path to custom JSON style file",
+    )
 
     args = parser.parse_args()
 
@@ -101,6 +113,7 @@ def main() -> None:
         lat=args.lat,
         lon=args.lon,
         zoom=args.zoom,
+        style_path=args.style,
     )
     app.run()
 

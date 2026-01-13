@@ -1,5 +1,7 @@
 """MapWidget: Textual widget for displaying interactive maps."""
 
+from pathlib import Path
+
 from textual.binding import Binding
 from textual.events import (
     MouseDown,
@@ -77,6 +79,7 @@ class MapWidget(Widget):
         center: tuple[float, float] = (0.0, 0.0),
         zoom: float = 10.0,
         style: MapStyle | None = None,
+        style_path: Path | str | None = None,
         name: str | None = None,
         id: str | None = None,
         classes: str | None = None,
@@ -88,14 +91,15 @@ class MapWidget(Widget):
         Args:
             center: Initial center coordinate (lat, lon)
             zoom: Initial zoom level (0.0-14.0, fractional supported)
-            style: Custom map style (uses default if None)
+            style: Custom map style object (uses default if None)
+            style_path: Path to custom JSON style file (alternative to style)
             name: Widget name
             id: Widget ID
             classes: CSS classes
             disabled: Whether widget is disabled
         """
         # Initialize these BEFORE super().__init__ to avoid reactive watcher issues
-        self._renderer = Renderer(style)
+        self._renderer = Renderer(style=style, style_path=style_path)
         self._is_dragging = False
         self._drag_start: tuple[int, int] | None = None
         self._drag_center: tuple[float, float] | None = None
