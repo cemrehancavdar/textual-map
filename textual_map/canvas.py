@@ -53,7 +53,7 @@ class Canvas:
         width: int = 1,
     ) -> None:
         """
-        Draw a line using Bresenham's algorithm.
+        Draw a line using Bresenham's algorithm with viewport clipping.
 
         Args:
             x0, y0: Start point
@@ -61,6 +61,13 @@ class Canvas:
             color: xterm-256 color index
             width: Line width in pixels (default 1)
         """
+        # Clip line to viewport using Cohen-Sutherland algorithm
+        clipped = self._clip_line(x0, y0, x1, y1)
+        if clipped is None:
+            return  # Line entirely outside viewport
+
+        x0, y0, x1, y1 = clipped
+
         for x, y in self._bresenham(x0, y0, x1, y1):
             if width <= 1:
                 self.buffer.set_pixel(x, y, color)
@@ -160,6 +167,78 @@ class Canvas:
     def get_line_segments(self, char_y: int) -> list[Segment]:
         """Get Rich Segments for a terminal line."""
         return self.buffer.get_line_segments(char_y)
+
+    def _clip_line(
+        self,
+        x0: int,
+        y0: int,
+        x1: int,
+        y1: int,
+    ) -> tuple[int, int, int, int] | None:
+        """
+        Clip line to viewport using Cohen-Sutherland algorithm.
+
+        Returns:
+            Clipped (x0, y0, x1, y1) or None if line is entirely outside.
+        """
+        # Region codes
+        INSIDE = 0
+        LEFT = 1
+        RIGHT = 2
+        BOTTOM = 4
+        TOP = 8
+
+        x_min, y_min = 0, 0
+        x_max, y_max = self.width - 1, self.height - 1
+
+        def compute_code(x: int, y: int) -> int:
+            code = INSIDE
+            if x < x_min:
+                code |= LEFT
+            elif x > x_max:
+                code |= RIGHT
+            if y < y_min:
+                code |= TOP
+            elif y > y_max:
+                code |= BOTTOM
+            return code
+
+        code0 = compute_code(x0, y0)
+        code1 = compute_code(x1, y1)
+
+        while True:
+            if (code0 | code1) == 0:
+                # Both inside
+                return (x0, y0, x1, y1)
+            elif (code0 & code1) != 0:
+                # Both outside same region
+                return None
+            else:
+                # Line needs clipping
+                code_out = code0 if code0 != 0 else code1
+
+                # Find intersection
+                if code_out & BOTTOM:
+                    x = x0 + (x1 - x0) * (y_max - y0) // (y1 - y0) if y1 != y0 else x0
+                    y = y_max
+                elif code_out & TOP:
+                    x = x0 + (x1 - x0) * (y_min - y0) // (y1 - y0) if y1 != y0 else x0
+                    y = y_min
+                elif code_out & RIGHT:
+                    y = y0 + (y1 - y0) * (x_max - x0) // (x1 - x0) if x1 != x0 else y0
+                    x = x_max
+                elif code_out & LEFT:
+                    y = y0 + (y1 - y0) * (x_min - x0) // (x1 - x0) if x1 != x0 else y0
+                    x = x_min
+                else:
+                    return None
+
+                if code_out == code0:
+                    x0, y0 = x, y
+                    code0 = compute_code(x0, y0)
+                else:
+                    x1, y1 = x, y
+                    code1 = compute_code(x1, y1)
 
     def _bresenham(
         self,
