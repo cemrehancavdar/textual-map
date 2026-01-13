@@ -1,0 +1,53 @@
+[project]
+name = "textual-map"
+version = "0.1.0"
+description = "A terminal map widget and library for Textual, inspired by mapscii"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.13"
+authors = [
+    { name = "Cemre Han" }
+]
+keywords = ["textual", "tui", "map", "terminal", "braille", "mapscii"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: GIS",
+]
+dependencies = [
+    "textual>=0.50.0",
+    "httpx",
+    "mapbox-vector-tile",
+    "diskcache",
+    "platformdirs",
+    "mapbox-earcut",
+]
+
+[project.scripts]
+textual-map = "textual_map.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/cemrehan/textual-map"
+Repository = "https://github.com/cemrehan/textual-map"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-textual-snapshot>=1.1.0",
+    "pytest-asyncio>=0.24",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["textual_map"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
