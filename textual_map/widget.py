@@ -18,6 +18,7 @@ from textual.widget import Widget
 
 from textual_map.renderer import Renderer
 from textual_map.style import MapStyle
+from textual_map.tile import lat_lon_to_tile, tile_to_lat_lon
 
 
 class MapWidget(Widget):
@@ -221,12 +222,87 @@ class MapWidget(Widget):
         self.release_mouse()
 
     def on_mouse_scroll_down(self, event: MouseScrollDown) -> None:
-        """Handle scroll down (zoom out)."""
-        self.action_zoom_out()
+        """Handle scroll down (zoom out) - zooms toward cursor."""
+        self._zoom_to_cursor(event.x, event.y, -self.ZOOM_INCREMENT)
 
     def on_mouse_scroll_up(self, event: MouseScrollUp) -> None:
-        """Handle scroll up (zoom in)."""
-        self.action_zoom_in()
+        """Handle scroll up (zoom in) - zooms toward cursor."""
+        self._zoom_to_cursor(event.x, event.y, self.ZOOM_INCREMENT)
+
+    def _zoom_to_cursor(self, cursor_x: int, cursor_y: int, zoom_delta: float) -> None:
+        """Zoom in/out keeping the point under cursor fixed.
+
+        Args:
+            cursor_x: Cursor X in character cells
+            cursor_y: Cursor Y in character cells
+            zoom_delta: Zoom change (positive = zoom in)
+        """
+        # Convert cursor to braille dot coordinates
+        screen_x = cursor_x * 2
+        screen_y = cursor_y * 4
+
+        # Get current viewport dimensions in braille dots
+        pixel_width = self.size.width * 2
+        pixel_height = self.size.height * 4
+
+        if pixel_width == 0 or pixel_height == 0:
+            return
+
+        # Calculate cursor offset from center (in screen fraction, -0.5 to 0.5)
+        offset_x = (screen_x - pixel_width / 2) / pixel_width
+        offset_y = (screen_y - pixel_height / 2) / pixel_height
+
+        # Current zoom and center
+        old_zoom = self.zoom
+        new_zoom = max(0.0, min(14.0, old_zoom + zoom_delta))
+
+        if new_zoom == old_zoom:
+            return
+
+        # Get cursor position in tile coordinates at old zoom
+        old_tile_x, old_tile_y = lat_lon_to_tile(
+            self.center[0], self.center[1], int(old_zoom)
+        )
+
+        # Viewport size in tiles at old zoom
+        tile_size_old = 256 * (2 ** (old_zoom - int(old_zoom)))
+        tiles_wide_old = pixel_width / tile_size_old
+        tiles_high_old = pixel_height / tile_size_old
+
+        # Cursor position in tile coords (old zoom)
+        cursor_tile_x = old_tile_x + offset_x * tiles_wide_old
+        cursor_tile_y = old_tile_y + offset_y * tiles_high_old
+
+        # Convert cursor to lat/lon (this point should stay under cursor)
+        cursor_latlon = tile_to_lat_lon(cursor_tile_x, cursor_tile_y, int(old_zoom))
+
+        # At new zoom, where should the center be so cursor_latlon stays at cursor?
+        # cursor is at offset (offset_x, offset_y) from center in screen fraction
+        new_tile_x, new_tile_y = lat_lon_to_tile(
+            cursor_latlon.lat, cursor_latlon.lon, int(new_zoom)
+        )
+
+        # Viewport size in tiles at new zoom
+        tile_size_new = 256 * (2 ** (new_zoom - int(new_zoom)))
+        tiles_wide_new = pixel_width / tile_size_new
+        tiles_high_new = pixel_height / tile_size_new
+
+        # New center in tile coords: cursor_tile - offset * viewport_size
+        new_center_tile_x = new_tile_x - offset_x * tiles_wide_new
+        new_center_tile_y = new_tile_y - offset_y * tiles_high_new
+
+        # Convert back to lat/lon
+        new_center = tile_to_lat_lon(
+            new_center_tile_x, new_center_tile_y, int(new_zoom)
+        )
+
+        # Clamp latitude
+        new_lat = max(-85.0511, min(85.0511, new_center.lat))
+        new_lon = ((new_center.lon + 180) % 360) - 180
+
+        # Update zoom and center together
+        self.zoom = new_zoom
+        self.center = (new_lat, new_lon)
 
     # Rendering
 
